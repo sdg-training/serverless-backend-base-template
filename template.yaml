@@ -1,0 +1,79 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  agentcore-access
+
+  Sample SAM Template for agentcore-access
+
+# More info about Globals: https://github.com/awslabs/serverless-application-model/blob/master/docs/globals.rst
+Globals:
+  Function:
+    Timeout: 3
+
+    Tracing: Active
+    # You can add LoggingConfig parameters such as the Logformat, Log Group, and SystemLogLevel or ApplicationLogLevel. Learn more here https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-resource-function.html#sam-function-loggingconfig.
+    LoggingConfig:
+      LogFormat: JSON
+  Api:
+    TracingEnabled: true
+Resources:
+  AgentCoreTestApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: AgentCoreTestApi
+      StageName: Prod
+
+  # function to get weather info using Bedrock model
+  StrandServerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: agent_test/
+      Handler: app.agent_access_handler
+      Runtime: python3.12
+      MemorySize: 900
+      Timeout: 300
+      Architectures:
+        - x86_64
+      Events:
+        TestWeatherEvent:
+          Type: Api
+          Properties:
+            RestApiId: !Ref AgentCoreTestApi
+            Path: /test-agent
+            Method: post
+      # Layers:
+      #   - !Ref StrandsLayer
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock-agent-runtime:*
+                - bedrock:*
+                - bedrock-agentcore:ListEvents
+                - bedrock-agentcore:RetrieveMemoryRecords
+                - bedrock-agentcore:CreateEvent
+                - bedrock-agentcore:InvokeAgentRuntime
+
+              Resource: "*"
+            - Effect: Allow
+              Action:
+                - ssm:GetParameter
+              Resource: "*"
+
+      # Environment:
+      #   Variables:
+
+  ApplicationResourceGroup:
+    Type: AWS::ResourceGroups::Group
+    Properties:
+      Name:
+        Fn::Sub: ApplicationInsights-SAM-${AWS::StackName}
+      ResourceQuery:
+        Type: CLOUDFORMATION_STACK_1_0
+
+  ApplicationInsightsMonitoring:
+    Type: AWS::ApplicationInsights::Application
+    Properties:
+      ResourceGroupName:
+        Ref: ApplicationResourceGroup
+      AutoConfigurationEnabled: "true"
